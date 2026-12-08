@@ -1,0 +1,205 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core helper primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function hasVerifiedEmail() {
+      return isSignedIn() &&
+        request.auth.token.email is string &&
+        request.auth.token.email_verified == true;
+    }
+
+    function callerEmail() {
+      return hasVerifiedEmail() ? request.auth.token.email.lower() : '';
+    }
+
+    function isPrimaryOwnerEmail() {
+      return callerEmail() in ['harshmakawana@gmail.com', 'harshmak26@gmail.com'];
+    }
+
+    function callerDocIdFromEmail() {
+      return isPrimaryOwnerEmail()
+        ? 'user_harsh'
+        : (callerEmail().size() > 0 ? 'user_' + callerEmail().split('@')[0] : '');
+    }
+
+    function isOwner() {
+      return isSignedIn() && (
+        isPrimaryOwnerEmail() ||
+        (exists(/databases/$(database)/documents/users/user_harsh) &&
+          get(/databases/$(database)/documents/users/user_harsh).data.authUid == request.auth.uid) ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'owner') ||
+        (callerDocIdFromEmail().size() > 0 &&
+          exists(/databases/$(database)/documents/users/$(callerDocIdFromEmail())) &&
+          get(/databases/$(database)/documents/users/$(callerDocIdFromEmail())).data.role == 'owner') ||
+        (exists(/databases/$(database)/documents/leadershipUids/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/leadershipUids/$(request.auth.uid)).data.role == 'owner')
+      );
+    }
+
+    function isLeadership() {
+      return isSignedIn() && (
+        isOwner() ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['owner', 'admin']) ||
+        (callerDocIdFromEmail().size() > 0 &&
+          exists(/databases/$(database)/documents/users/$(callerDocIdFromEmail())) &&
+          get(/databases/$(database)/documents/users/$(callerDocIdFromEmail())).data.role in ['owner', 'admin']) ||
+        (exists(/databases/$(database)/documents/leadershipUids/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/leadershipUids/$(request.auth.uid)).data.role in ['owner', 'admin'])
+      );
+    }
+
+    function isSelfUser(userId) {
+      return isSignedIn() && (
+        userId == request.auth.uid ||
+        (callerDocIdFromEmail().size() > 0 && userId == callerDocIdFromEmail()) ||
+        ('authUid' in resource.data && resource.data.authUid == request.auth.uid) ||
+        ('email' in resource.data && callerEmail().size() > 0 && resource.data.email is string && resource.data.email.lower() == callerEmail())
+      );
+    }
+
+    function isSelfUserCreate(userId, data) {
+      return isSignedIn() &&
+        data.role == 'staff' &&
+        data.status == 'active' && (
+          ('authUid' in data && data.authUid == request.auth.uid) ||
+          (callerEmail().size() > 0 && 'email' in data && data.email is string && data.email.lower() == callerEmail()) ||
+          userId == request.auth.uid
+        );
+    }
+
+    function isPresenceOnlyUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        'isOnline',
+        'onlineStatus',
+        'lastActiveAt',
+        'lastLoginAt',
+        'authUid'
+      ]);
+    }
+
+    function isValidUserData(data) {
+      return data.keys().hasAll(['id', 'name', 'role', 'status']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
+        data.role in ['owner', 'admin', 'staff'] &&
+        data.status in ['active', 'inactive'] &&
+        (!('username' in data) || data.username == null || (data.username is string && data.username.size() <= 64)) &&
+        (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 200)) &&
+        (!('department' in data) || data.department == null || (data.department is string && data.department.size() <= 120)) &&
+        (!('phone' in data) || data.phone == null || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('passwordHash' in data) || data.passwordHash == null || (data.passwordHash is string && data.passwordHash.size() <= 128)) &&
+        (!('authUid' in data) || data.authUid == null || (data.authUid is string && data.authUid.size() <= 128)) &&
+        (!('isOnline' in data) || data.isOnline == null || data.isOnline is bool) &&
+        (!('onlineStatus' in data) || data.onlineStatus == null || data.onlineStatus in ['online', 'offline']);
+    }
+
+    function isValidTaskData(data) {
+      return data.keys().hasAll(['id', 'title', 'priority', 'status', 'createdById', 'createdAt']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 300 &&
+        (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 4000)) &&
+        data.priority in ['low', 'medium', 'high', 'urgent'] &&
+        data.status in ['pending', 'running', 'completed'] &&
+        data.createdById is string && data.createdById.size() <= 128 &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        (!('assignedToIds' in data) || data.assignedToIds == null || (data.assignedToIds is list && data.assignedToIds.size() <= 100)) &&
+        (!('assignedToNames' in data) || data.assignedToNames == null || (data.assignedToNames is list && data.assignedToNames.size() <= 100)) &&
+        (!('tags' in data) || data.tags == null || (data.tags is list && data.tags.size() <= 20));
+    }
+
+    function isValidForwardLogData(data) {
+      return data.keys().hasAll(['id', 'taskId', 'taskTitle', 'forwardedById', 'forwardedByName', 'timestamp']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.taskId is string && data.taskId.size() <= 128 &&
+        data.taskTitle is string && data.taskTitle.size() <= 300 &&
+        data.forwardedById is string && data.forwardedById.size() <= 128 &&
+        data.forwardedByName is string && data.forwardedByName.size() <= 120 &&
+        data.timestamp is string && data.timestamp.size() <= 64 &&
+        (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 2000));
+    }
+
+    // Leadership UID bindings managed strictly by Owner
+    match /leadershipUids/{authUid} {
+      allow read: if isSignedIn() && (request.auth.uid == authUid || isLeadership());
+      allow create, update: if isOwner() && isValidId(authUid) &&
+        request.resource.data.keys().hasAll(['role', 'userId']) &&
+        request.resource.data.keys().hasOnly(['role', 'userId', 'updatedAt']) &&
+        request.resource.data.role in ['owner', 'admin'] &&
+        request.resource.data.userId is string && request.resource.data.userId.size() <= 128;
+      allow delete: if isOwner();
+    }
+
+    // Users Collection
+    match /users/{userId} {
+      // Authenticated workspace members can read the directory; unauthenticated public access is denied
+      allow read: if isSignedIn();
+
+      // Leadership can provision team members; new users can self-register as staff only
+      allow create: if isSignedIn() && isValidId(userId) && isValidUserData(request.resource.data) && (
+        isOwner() ||
+        (isLeadership() && request.resource.data.role != 'owner') ||
+        isSelfUserCreate(userId, request.resource.data)
+      );
+
+      // Owner can update any member (including role changes); Admins can update non-owners;
+      // Users can update only their own non-privileged fields; staff presence sync is allowed on staff docs only
+      allow update: if isSignedIn() && isValidUserData(request.resource.data) && (
+        isOwner() ||
+        (isLeadership() && isValidId(userId) && resource.data.role != 'owner' && request.resource.data.role != 'owner') ||
+        (
+          isSelfUser(userId) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'status', 'id', 'uid', 'createdAt'])
+        ) ||
+        (
+          resource.data.role == 'staff' &&
+          isPresenceOnlyUpdate()
+        )
+      );
+
+      // Owner can delete any user document (including full fresh-start reset & legacy doc IDs);
+      // Admins can delete non-owner accounts only
+      allow delete: if isSignedIn() && (
+        isOwner() ||
+        (isLeadership() && isValidId(userId) && userId != 'user_harsh' && resource.data.role != 'owner')
+      );
+    }
+
+    // Tasks Collection
+    match /tasks/{taskId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && isValidId(taskId) && isValidTaskData(request.resource.data);
+      allow delete: if isOwner() || (isSignedIn() && isValidId(taskId));
+    }
+
+    // Messages Collection
+    match /messages/{messageId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && isValidId(messageId);
+      allow delete: if isOwner() || (isLeadership() && isValidId(messageId));
+    }
+
+    // Task Forward Logs Collection
+    match /taskForwardLogs/{logId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(logId) && isValidForwardLogData(request.resource.data);
+      allow update: if isLeadership() && isValidId(logId);
+      allow delete: if isOwner() || (isLeadership() && isValidId(logId));
+    }
+  }
+}

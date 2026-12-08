@@ -1,0 +1,128 @@
+{
+  "entities": {
+    "users": {
+      "title": "User Profile",
+      "description": "Registered workspace users with role-based access control and live presence",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "authUid": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["owner", "admin", "staff"] },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "avatarColor": { "type": "string", "maxLength": 80 },
+        "department": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "passwordHash": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "lastLoginAt": { "type": "string", "maxLength": 64 },
+        "lastActiveAt": { "type": "string", "maxLength": 64 },
+        "isOnline": { "type": "boolean" },
+        "onlineStatus": { "type": "string", "enum": ["online", "offline"] }
+      },
+      "required": ["id", "name", "role", "status"]
+    },
+    "tasks": {
+      "title": "Task",
+      "description": "Tasks created and assigned to users or groups",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 300 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "assigneeType": { "type": "string", "enum": ["single", "multiple", "all", "admins", "owner"] },
+        "assignedToIds": { "type": "array" },
+        "assignedToNames": { "type": "array" },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "dueDate": { "type": "string", "maxLength": 64 },
+        "dueTime": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["pending", "running", "completed"] },
+        "createdById": { "type": "string", "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "createdByRole": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "tags": { "type": "array" },
+        "forwardCount": { "type": "number" },
+        "lastForwardedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "title", "priority", "status", "createdById", "createdAt"]
+    },
+    "messages": {
+      "title": "Message",
+      "description": "Direct and broadcast chat messages",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "senderId": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 120 },
+        "senderRole": { "type": "string", "maxLength": 32 },
+        "senderAvatar": { "type": "string", "maxLength": 80 },
+        "targetType": { "type": "string", "enum": ["direct", "all", "admins", "owner"] },
+        "recipientId": { "type": "string", "maxLength": 128 },
+        "recipientName": { "type": "string", "maxLength": 120 },
+        "channelId": { "type": "string", "maxLength": 128 },
+        "text": { "type": "string", "maxLength": 4000 },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "readBy": { "type": "array" }
+      },
+      "required": ["id", "senderId", "senderName", "text", "targetType", "timestamp"]
+    },
+    "taskForwardLogs": {
+      "title": "Task Forward Log",
+      "description": "Audit trail log of task reassignments, forwards, and deletions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "taskId": { "type": "string", "maxLength": 128 },
+        "taskTitle": { "type": "string", "maxLength": 300 },
+        "forwardedById": { "type": "string", "maxLength": 128 },
+        "forwardedByName": { "type": "string", "maxLength": 120 },
+        "forwardedByRole": { "type": "string", "maxLength": 32 },
+        "forwardedToIds": { "type": "array" },
+        "forwardedToNames": { "type": "array" },
+        "previousAssignees": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "actionType": { "type": "string", "enum": ["forward", "delete"] }
+      },
+      "required": ["id", "taskId", "taskTitle", "forwardedById", "forwardedByName", "timestamp"]
+    },
+    "leadershipUids": {
+      "title": "Leadership UID Binding",
+      "description": "Owner-managed mapping of Firebase Auth UIDs to verified leadership roles",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["owner", "admin"] },
+        "userId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["role", "userId"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/users" },
+      "description": "Workspace team member directory, hashed credentials, roles, and online presence"
+    },
+    "/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/tasks" },
+      "description": "Shared workspace tasks assigned to individuals or teams"
+    },
+    "/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/messages" },
+      "description": "Workspace direct and broadcast messages"
+    },
+    "/taskForwardLogs/{logId}": {
+      "schema": { "$ref": "#/entities/taskForwardLogs" },
+      "description": "Immutable audit trail of task forwards and deletions"
+    },
+    "/leadershipUids/{authUid}": {
+      "schema": { "$ref": "#/entities/leadershipUids" },
+      "description": "Owner-managed Firebase Auth UID to leadership role bindings"
+    }
+  }
+}

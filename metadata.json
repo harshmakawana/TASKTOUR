@@ -1,0 +1,8 @@
+{
+  "name": "Task & Workflow Workspace",
+  "description": "Role-based task management and workflow automation platform with Chrome push notifications, audit provenance, and Owner, Admin, and Staff access controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+
+
